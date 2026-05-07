@@ -22,6 +22,9 @@
  *   processInbox()     classify the next batch of inbox mail
  *   cleanupSpam()      permanently delete Spam older than 7 days
  *   dryRun()           preview classification of recent inbox without changes
+ *   startDeepClean()   one-shot backfill: every 5 min, chew through the inbox
+ *                      backlog until empty, then auto-disable. Phone-friendly.
+ *   stopDeepClean()    abort an in-progress backfill
  */
 
 // Flip to true to log decisions without changing any mail.
@@ -219,4 +222,82 @@ function dryRun() {
     Logger.log(cat + ' :: ' + t.getMessages()[0].getFrom() + ' :: ' + t.getFirstMessageSubject());
   });
   Logger.log('dryRun complete (' + threads.length + ' threads, DRY_RUN const=' + original + ')');
+}
+
+// ---- Deep-clean backfill --------------------------------------------------
+// Schedules itself to run every 5 minutes, processing one batch per run.
+// Stops automatically when the inbox has no more unprocessed threads.
+// Designed so the entire backfill can be kicked off from a phone — once
+// startDeepClean() is invoked from the Apps Script editor, no further user
+// action is needed.
+
+const DEEP_CLEAN_TRIGGER_FN = 'deepClean';
+const DEEP_CLEAN_BATCH = 300;
+
+function startDeepClean() {
+  setupLabels();
+  stopDeepClean();
+  ScriptApp.newTrigger(DEEP_CLEAN_TRIGGER_FN).timeBased().everyMinutes(5).create();
+  PropertiesService.getScriptProperties().setProperty(
+    'deepCleanStartedAt', new Date().toISOString()
+  );
+  Logger.log('Deep clean started. Will run every 5 min until the inbox backlog is processed.');
+  // Run the first batch immediately rather than waiting 5 min.
+  deepClean();
+}
+
+function stopDeepClean() {
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(t => {
+    if (t.getHandlerFunction() === DEEP_CLEAN_TRIGGER_FN) {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  PropertiesService.getScriptProperties().deleteProperty('deepCleanStartedAt');
+  if (removed) Logger.log('Deep clean stopped (' + removed + ' trigger(s) removed).');
+}
+
+function deepClean() {
+  const processedLabel = GmailApp.getUserLabelByName(LABELS.processed);
+  if (!processedLabel) {
+    setupLabels();
+    return;
+  }
+  const query = 'in:inbox -label:"' + LABELS.processed + '"';
+  const threads = GmailApp.search(query, 0, DEEP_CLEAN_BATCH);
+
+  if (threads.length === 0) {
+    const startedAt = PropertiesService.getScriptProperties().getProperty('deepCleanStartedAt');
+    Logger.log('Deep clean complete. No more unprocessed inbox threads.'
+      + (startedAt ? ' (started ' + startedAt + ')' : ''));
+    stopDeepClean();
+    return;
+  }
+
+  const counts = { promo: 0, notifications: 0, social: 0, forums: 0, quarantine: 0, untouched: 0 };
+  threads.forEach(thread => {
+    const cat = classifyThread(thread);
+    if (DRY_RUN) {
+      Logger.log('[DRY] ' + (cat || 'KEEP') + ' :: '
+        + thread.getMessages()[0].getFrom() + ' :: ' + thread.getFirstMessageSubject());
+      counts[cat || 'untouched']++;
+      return;
+    }
+    if (cat === 'quarantine') {
+      thread.moveToSpam();
+      counts.quarantine++;
+      return;
+    }
+    if (cat) {
+      thread.addLabel(GmailApp.getUserLabelByName(LABELS[cat]));
+      thread.moveToArchive();
+      counts[cat]++;
+    } else {
+      counts.untouched++;
+    }
+    thread.addLabel(processedLabel);
+  });
+
+  Logger.log('deepClean batch: ' + JSON.stringify(counts) + ' (this run: ' + threads.length + ')');
 }
