@@ -1,0 +1,119 @@
+Gmail cleanup — checklist of prompts to paste into Claude Desktop
+=================================================================
+
+Prerequisites:
+  1. Run gmail-organizer/mac-setup/setup-gmail-mcp.sh
+  2. In Claude Desktop, verify it's live by asking: "List my Gmail labels."
+
+Work through the phases below in order. Don't skip Phase 1 — the survey tells
+you what to prune. Approve each tool call Claude asks about before running the
+next prompt.
+
+
+PHASE 1 — SURVEY (read-only, no changes)
+----------------------------------------
+
+  How many total messages are in my Gmail? How many are in the inbox? How
+  many are unread?
+
+  Show me my top 30 sender domains in the inbox, sorted by count. Include how
+  many are unread per sender.
+
+  Find the 20 senders in my inbox with mail older than 1 year that I have
+  never replied to. Just list them; do not touch anything.
+
+  Show me all Gmail filters I already have set up.
+
+>>> STOP. Look at the survey output. Decide which senders are junk vs.
+    noisy-but-you-want-to-keep, and jot those lists down for phases 2 and 3.
+
+
+PHASE 2 — KILL OBVIOUS JUNK
+---------------------------
+
+  Move everything in Spam older than 30 days to Trash.
+
+  Find promotional/marketing emails in my inbox older than 6 months by
+  looking for "unsubscribe" in the body, the List-Unsubscribe header, or
+  common promo subject patterns (% off, sale, deal, newsletter). Show me a
+  summary grouped by sender domain — top 20 — but do not delete yet.
+
+  For the sender domains I list below, batch-archive every message older
+  than 3 months. Show the count first and wait for me to confirm before
+  applying.
+  DOMAINS: <paste from previous prompt, e.g. deals@somestore.com>
+
+
+PHASE 3 — ORGANIZE NOISY-BUT-LEGIT
+----------------------------------
+
+  Create these Gmail labels if they do not already exist:
+  Auto/Notifications, Auto/Social, Auto/Promotions, Auto/Forums,
+  Auto/Processed.
+
+  For each of these sender domains in my inbox, add the given label and
+  archive. Only touch mail older than 30 days so I keep recent stuff
+  visible. Report counts per domain and pause for my confirmation before
+  applying:
+    github.com                → Auto/Notifications
+    gitlab.com                → Auto/Notifications
+    slack.com                 → Auto/Notifications
+    atlassian.com             → Auto/Notifications
+    linkedin.com              → Auto/Social
+    facebookmail.com          → Auto/Social
+    twitter.com, x.com        → Auto/Social
+    discord.com               → Auto/Social
+    substack.com              → Auto/Forums
+    medium.com                → Auto/Forums
+  (Edit this list based on what showed up in your Phase 1 survey.)
+
+
+PHASE 4 — NUKE OLD BACKLOG
+--------------------------
+
+  Count how many read messages in my inbox are older than 1 year, not
+  starred, and not in a folder I've created. Do not archive yet.
+
+  Now archive those. Do it in batches and give me a running count.
+
+  Find unread messages older than 2 years from senders I have never replied
+  to. List top 30 senders by count. Wait for me to pick which to bulk-delete.
+
+
+PHASE 5 — MAKE IT STICK WITH NATIVE FILTERS
+-------------------------------------------
+
+  Create native Gmail filters for these patterns so future mail is handled
+  automatically without any script:
+    from:*@github.com     → skip Inbox, apply Auto/Notifications
+    from:*@linkedin.com   → skip Inbox, apply Auto/Social
+    <...add others based on your survey...>
+
+  Show me the final list of filters after creating them.
+
+
+PHASE 6 — SAFETY NET FOR EVERYTHING ELSE
+----------------------------------------
+
+Follow the Apps Script walkthrough from the phone guide, but SKIP the
+startDeepClean step — Phases 2-4 above already did the backfill.
+You only need:
+  - Paste gmail-organizer/Code.gs into script.google.com
+  - Run setupLabels
+  - Run installTriggers
+
+That gives you an hourly job that catches anything filters miss.
+
+
+RULES OF THUMB WHILE CHATTING
+-----------------------------
+
+- Always ask "how many would that touch?" before a delete or archive. If
+  the answer is huge, narrow the query first.
+- Prefer archive over delete. Archive is reversible; delete after 30 days
+  in Trash is not.
+- When Claude Desktop asks to run a tool, glance at the tool name and
+  arguments before approving. batch_delete_emails with 500 IDs is very
+  different from batch_modify_emails labeling 500.
+- If something goes wrong, you can undo bulk archive by searching for the
+  label Claude just applied and moving those threads back to Inbox.
